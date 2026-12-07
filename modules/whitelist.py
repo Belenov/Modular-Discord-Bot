@@ -36,7 +36,9 @@ FORBIDDEN_CHARS = [
 
 
 def is_allowed_role(ctx):
-    return any(role.id in ALLOWED_ROLE_IDS for role in ctx.author.roles)
+    # In DMs the author is a User without roles.
+    roles = getattr(ctx.author, "roles", [])
+    return any(role.id in ALLOWED_ROLE_IDS for role in roles)
 
 
 def contains_forbidden_chars(name):
@@ -50,7 +52,7 @@ class Whitelist(commands.Cog):
 
     @commands.command()
     @commands.check(is_allowed_role)
-    async def whitelist(ctx, action, *, name):
+    async def whitelist(self, ctx, action, *, name):
         current_directory = os.path.dirname(os.path.abspath(__file__))
         file_path = os.path.join(current_directory, "whitelist.txt")
         action = action.lower()
@@ -65,26 +67,28 @@ class Whitelist(commands.Cog):
             )
             return
 
-        with open(file_path, "r") as f:
-            lines = f.readlines()
+        # The file may not exist yet on the first run.
+        lines = []
+        if os.path.exists(file_path):
+            with open(file_path, "r", encoding="utf-8") as f:
+                lines = f.readlines()
+        names = [n for n in (line.strip() for line in lines) if n]
 
         if action == "add":
-            if name + "\n" in lines:
+            if name in names:
                 await ctx.send(f"{name} уже есть в списке!")
                 return
-            with open(file_path, "a") as f:
-                f.write(name + "\n")
+            with open(file_path, "w", encoding="utf-8") as f:
+                f.writelines(f"{n}\n" for n in names + [name])
             await ctx.send(f"{name} было отправлено на опыты!")
             action_logger.warning(f"{ctx.author} добавил {name}")
 
         elif action == "remove":
-            if name + "\n" not in lines:
+            if name not in names:
                 await ctx.send(f"{name} нет в списке!")
                 return
-            with open(file_path, "w") as f:
-                for line in lines:
-                    if line.strip("\n") != name:
-                        f.write(line)
+            with open(file_path, "w", encoding="utf-8") as f:
+                f.writelines(f"{n}\n" for n in names if n != name)
             await ctx.send(f"{name} было отправлено в чистилище!")
             action_logger.warning(f"{ctx.author} удалил {name}")
 
@@ -92,7 +96,7 @@ class Whitelist(commands.Cog):
             await ctx.send(f"Неизвестное действие: {action}")
 
     @whitelist.error
-    async def whitelist_error(ctx, error):
+    async def whitelist_error(self, ctx, error):
         if isinstance(error, commands.CheckFailure):
             await ctx.send("Недостаточно прав для использования этой команды!")
         else:
