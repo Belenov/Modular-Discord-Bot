@@ -1,4 +1,5 @@
 import datetime
+import os
 import random
 import time
 
@@ -8,6 +9,9 @@ from discord.ext import commands, tasks
 
 from byond_topic import queryStatus
 from loggers import logger
+
+# GIF for the round status embed. Without a key the embed is sent without a GIF.
+TENOR_API_KEY = os.getenv("TENOR_API_KEY", "")
 
 
 class Roundstatus(commands.Cog):
@@ -50,18 +54,19 @@ class Roundstatus(commands.Cog):
         current_time = int(responseData["round_duration"][0])
         current_gamestate = int(responseData["gamestate"][0])
         if self.init and (current_gamestate == self.last_gamestate):
-            async with ClientSession() as session:
-                async with session.get(
-                    "https://g.tenor.com/v2/search?q=ss13&key=AIzaSyDbkTHFgMmXeEB1U1JPFqycpHw2HujFUhA&limit=20"
-                ) as resp:
-                    if resp.ok:
-                        content = await resp.json()
-                        self.bot.custom_embed.set_image(
-                            url=content["results"][random.randint(0, 19)][
-                                "media_formats"
-                            ]["gif"]["url"]
-                        )
-                    await session.close()
+            if TENOR_API_KEY:
+                async with ClientSession() as session:
+                    async with session.get(
+                        "https://g.tenor.com/v2/search",
+                        params={"q": "ss13", "key": TENOR_API_KEY, "limit": 20},
+                    ) as resp:
+                        if resp.ok:
+                            content = await resp.json()
+                            self.bot.custom_embed.set_image(
+                                url=content["results"][random.randint(0, 19)][
+                                    "media_formats"
+                                ]["gif"]["url"]
+                            )
             self.bot.custom_embed.clear_fields()
             self.bot.custom_embed.add_field(
                 name="Количество игроков",
